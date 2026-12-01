@@ -25,10 +25,13 @@ let
     "keyboard.dispatch" = "keyCode";
     "chat.tools.global.autoApprove" = true;
 
-    # 今後勝手に書き換わらないようにするための追加設定
-    "extensions.autoCheckUpdates" = false;
-    "extensions.autoUpdate" = false;
+    # VSCode 本体は Nix で更新するので自己更新は止める
     "update.mode" = "none";
+
+    # 拡張機能は Settings Sync 管理。Nix での更新が無くなるため VSCode に更新させる。
+    # 既存の settings.json にはマージで上書きするため、明示的に true を書く。
+    "extensions.autoCheckUpdates" = true;
+    "extensions.autoUpdate" = true;
 
     # latex-workshop: VSCode.app を Dock/Spotlight から GUI 起動すると
     # fish の home.sessionPath を継承せず PATH に nix store が乗らないため、
@@ -55,144 +58,12 @@ let
     "latex-workshop.view.pdf.viewer" = "tab";
   };
 
-  settingsJson = (pkgs.formats.json { }).generate "vscode-user-settings.json" userSettings;
-
-  marketplaceExtensions = pkgs.unstable.vscode-utils.extensionsFromVscodeMarketplace [
-    {
-      name = "vscode-sqlite";
-      publisher = "alexcvzz";
-      version = "0.14.1";
-      sha256 = "1iaklnhw74iwyjw74prnrx34ba25ra7ld71zlip04lv401329r4c";
+  settingsJson = (pkgs.formats.json { }).generate "vscode-user-settings.json" (
+    userSettings
+    // {
+      # 設定の同期を有効にしても Nix 管理のキー (nix store のパスを含む) は同期させない
+      "settingsSync.ignoredSettings" = builtins.attrNames userSettings;
     }
-    {
-      name = "html-preview-vscode";
-      publisher = "george-alisson";
-      version = "0.2.5";
-      sha256 = "1n41xb22cqpn0058qksyx1xp00zjx5gf8a497lhsnlain4sf2j6n";
-    }
-    # 日本語校正(textlint 内蔵、設定不要)
-    {
-      name = "japanese-proofreading";
-      publisher = "ics";
-      version = "1.3.0";
-      sha256 = "1xwsr4c73xkr0rl8y73q3j2jdzyd9g1yzqa2z88a3afvwcmiwhah";
-    }
-    {
-      name = "markdown-alert";
-      publisher = "kejun";
-      version = "0.0.4";
-      sha256 = "1jfydk7fsfm760lfgs6igv2xfy62gna49pjq95dmx3cwvabyc8wd";
-    }
-    {
-      name = "language-matlab";
-      publisher = "mathworks";
-      version = "1.3.10";
-      sha256 = "1xn3zg65pwbm7iablxbwx3vpngipkqm7bjap2bvb9wpgbwksb002";
-    }
-    {
-      name = "cpp-devtools";
-      publisher = "ms-vscode";
-      version = "0.5.13";
-      sha256 = "0g2nmpvhfx2yrsb9k1qfrc66hghv1iabqms54hjal1qa91s5gil3";
-    }
-    {
-      name = "cpptools-themes";
-      publisher = "ms-vscode";
-      version = "2.0.0";
-      sha256 = "05r7hfphhlns2i7zdplzrad2224vdkgzb0dbxg40nwiyq193jq31";
-    }
-    {
-      name = "vscode-websearchforcopilot";
-      publisher = "ms-vscode";
-      version = "0.1.4";
-      sha256 = "1m791c502mnzgnz85ipc6v9wd1ay7c3hzdwgahzk2i6adz6inih3";
-    }
-    {
-      name = "sqltools";
-      publisher = "mtxr";
-      version = "0.28.5";
-      sha256 = "13za2a9s1jrl26rakfww4hf3pkvkvkkkqx76kji7flwdqr20366q";
-    }
-    {
-      name = "sqltools-driver-mysql";
-      publisher = "mtxr";
-      version = "0.6.6";
-      sha256 = "1ykkppirpq1rh2ac2j3zscgdz2fbs3add9ri1qp7pfcpi4r9lw9f";
-    }
-    {
-      name = "vscode-paste-image";
-      publisher = "mushan";
-      version = "1.0.4";
-      sha256 = "1wkplvrn31vly5gw35hlgpjpxgq3dzb16hz64xcf77bwcqfnpakb";
-    }
-    {
-      name = "background";
-      publisher = "shalldie";
-      version = "2.0.10";
-      sha256 = "15p3rqsvraiaq3x5xls565l9ysmiahqh9zf9y6cgzj5brl99qhys";
-    }
-    {
-      name = "open-in-browser";
-      publisher = "techer";
-      version = "2.0.0";
-      sha256 = "1s5mgw0jaasis0ish3da3dl7vqsgkx9cgrp1mmpgh9c4wlr12xnx";
-    }
-  ];
-
-  # PlatformIO IDE は nixpkgs の vscode-extensions に無いので marketplace から取る。
-  # VSIX がターゲットごとに分かれている (universal 版が存在しない) ため、
-  # 本リポジトリで固定済みの system ごとに arch と sha256 を持つ。
-  # 未登録の system では PlatformIO だけを除外する。
-  platformioTargets = {
-    "aarch64-darwin" = {
-      arch = "darwin-arm64";
-      sha256 = "0avw9arqmfxcmvzmg8q9g6y24dy5p7kr7igimf3pnaqis8ky90lm";
-    };
-    "x86_64-linux" = {
-      arch = "linux-x64";
-      sha256 = "0saqkiaa5f8cnwlr5q51nnzmihx1w268wh7nrfqahh2bmrm85vhw";
-    };
-  };
-  platformioTarget = platformioTargets.${pkgs.stdenv.hostPlatform.system} or null;
-
-  # Linux ARM64 用 VSIX の固定情報はまだ持っていない。VSCode 自体は
-  # aarch64-linux でも有効にし、この拡張だけを除外する。
-  platformioExtensions =
-    if platformioTarget == null then
-      [ ]
-    else
-      pkgs.unstable.vscode-utils.extensionsFromVscodeMarketplace [
-        {
-          name = "platformio-ide";
-          publisher = "platformio";
-          version = "3.3.4";
-          inherit (platformioTarget) arch sha256;
-        }
-      ];
-
-  darwinMarketplaceExtensions = pkgs.lib.optionals pkgs.stdenv.hostPlatform.isDarwin (
-    pkgs.unstable.vscode-utils.extensionsFromVscodeMarketplace [
-      {
-        name = "vscode-python-envs";
-        publisher = "ms-python";
-        version = "1.30.0";
-        sha256 = "1rh7pfc4v4rbqi115zszrx35dcm4vl4prhy9h0vb090yrxzh73rm";
-        arch = "darwin-arm64";
-      }
-      # Typst は myriad-dreamin.tinymist に一本化。
-      # nvarner.typst-lsp はアーカイブ済みで tinymist と診断が二重化するため入れない。
-      # NOTE: 26.506.21252 に同梱の codex バイナリは OpenAI の Developer ID 証明書が
-      # 失効しており (codesign --check-revocation → CSSMERR_TP_CERT_REVOKED)、
-      # macOS が「マルウェア」ダイアログを出して起動を止める。
-      # 26.5721.30844 は署名・notarization ともに有効なので、これより下げないこと。
-      {
-        name = "chatgpt";
-        publisher = "openai";
-        version = "26.5721.30844";
-        sha256 = "1jl8h73h7z3a219d05ird2x4vhxvrfhmrbkbyq7aapqw0a80g0jl";
-        arch = "darwin-arm64";
-      }
-    ]
   );
 
   vscodeWrapped = pkgs.unstable.vscode.overrideAttrs (old: {
@@ -208,78 +79,14 @@ in
     enable = true;
     package = pkgs.unstable.vscode;
 
-    # true (既定) だと HM は拡張機能を1個ずつ ~/.vscode/extensions に symlink し、
-    # マニフェスト (extensions.json) の再生成を VSCode 任せにする。
-    # この再生成は VSCode 側の .obsolete と競合して壊れやすく、実際に
-    # extensions.json が1エントリまで削られて拡張機能が一切ロードされなくなった。
-    # false にすると extensions.json 込みの buildEnv をディレクトリごと symlink するため、
-    # VSCode に再生成させる必要がなくなる。代償として GUI からの拡張機能追加は不可
-    # (このリポジトリでは全拡張を宣言的に管理しているので問題ない)。
-    mutableExtensionsDir = false;
+    # 拡張機能は Nix では管理せず、VSCode の Settings Sync (GitHub アカウント) で同期する。
+    # VSCode 自身がインストール・更新できるよう、実ディレクトリのままにしておく。
+    # Settings Sync の有効化とサインインは VSCode の内部状態なので、マシンごとに
+    # GUI で一度だけ行う。同期対象は「拡張機能」だけにすること
+    # (settings.json と keybindings.json は Nix が管理している)。
+    mutableExtensionsDir = true;
 
     profiles.default = {
-      extensions =
-        (with pkgs.unstable.vscode-extensions; [
-          # General
-          vscodevim.vim
-          ms-ceintl.vscode-language-pack-ja
-          usernamehw.errorlens
-          ms-vscode.hexeditor
-          wakatime.vscode-wakatime
-          anthropic.claude-code
-
-          # Nix / Web / Markdown
-          bbenoist.nix
-          biomejs.biome
-          ecmel.vscode-html-css
-          bierner.markdown-preview-github-styles
-          shd101wyy.markdown-preview-enhanced
-
-          # Python / Notebook
-          ms-python.debugpy
-          ms-python.python
-          ms-python.vscode-pylance
-          ms-toolsai.jupyter
-          ms-toolsai.jupyter-keymap
-          ms-toolsai.jupyter-renderers
-          ms-toolsai.vscode-jupyter-cell-tags
-          ms-toolsai.vscode-jupyter-slideshow
-
-          # Native / Containers / Remote
-          ms-azuretools.vscode-containers
-          ms-vscode-remote.remote-containers
-          ms-vscode-remote.remote-ssh
-          ms-vscode-remote.remote-ssh-edit
-          ms-vscode.remote-explorer
-          ms-vscode.cmake-tools
-          ms-vscode.cpptools
-          ms-vscode.cpptools-extension-pack
-          vadimcn.vscode-lldb
-          twxs.cmake
-
-          # Languages
-          dart-code.dart-code
-          dart-code.flutter
-          github.vscode-github-actions
-          hediet.vscode-drawio
-          james-yu.latex-workshop
-          mechatroner.rainbow-csv
-          mhutchie.git-graph
-          myriad-dreamin.tinymist
-          redhat.java
-          rust-lang.rust-analyzer
-          tomoki1207.pdf
-          vscjava.vscode-gradle
-          vscjava.vscode-java-debug
-          vscjava.vscode-java-dependency
-          vscjava.vscode-java-pack
-          vscjava.vscode-java-test
-          vscjava.vscode-maven
-        ])
-        ++ marketplaceExtensions
-        ++ platformioExtensions
-        ++ darwinMarketplaceExtensions;
-
       # settings.json は home.file (= store への読み取り専用 symlink) にすると
       # VSCode が書き込めずエラーになるため、ここでは設定せず
       # home.activation.vscodeUserSettings で実ファイルとして配置する。
@@ -339,6 +146,11 @@ in
       ];
     };
   };
+  # 拡張が空でも HM は ~/.vscode/extensions 配下にこのファイルを置こうとする。
+  # 旧世代の extensions は store へのディレクトリ symlink なので、残すと HM が symlink を
+  # 掃除せず、読み取り専用の store に書き込もうとして switch が失敗する。
+  home.file.".vscode/extensions/.extensions-immutable.json".enable = lib.mkForce false;
+
   # VSCode は通常操作の中で settings.json を書き換える (言語パックの再起動プロンプト、
   # 「今後表示しない」トグル、拡張機能の初回セットアップなど)。
   # home.file 経由だと settings.json が nix store への symlink = 読み取り専用になり、

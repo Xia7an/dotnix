@@ -82,58 +82,10 @@
         "_HIHideMenuBar" = false;
       };
       "com.apple.HIToolbox" = {
-        AppleCurrentKeyboardLayoutInputSourceID = "com.apple.keylayout.ABC";
+        # 入力ソース (AppleEnabledInputSources 等) は macOS 側の設定画面で管理する。
+        # nix から plist を上書きすると、常駐している TextInputMenuAgent の
+        # メモリ上のリストとマージされ、rebuild のたびに入力ソースが重複して増えていく。
         AppleDictationAutoEnable = true;
-        # 先頭の "Keyboard Layout" エントリは必須。これが無いと有効な入力
-        # ソースから物理キーボードのレイアウトが消え、AppleCurrentKeyboard-
-        # LayoutInputSourceID が指す ABC と実際の状態が食い違ったまま
-        # org.nixos.activate-system が起動毎に上書きしてしまう。
-        # KeyboardLayout ID 252 = ABC。
-        AppleEnabledInputSources = [
-          {
-            InputSourceKind = "Keyboard Layout";
-            "KeyboardLayout ID" = 252;
-            "KeyboardLayout Name" = "ABC";
-          }
-          # Google 日本語入力は実機の選択中ソースにも存在する。
-          # 有効リストから除外して起動時に上書きしないよう、英数も含める。
-          {
-            "Bundle ID" = "com.google.inputmethod.Japanese";
-            "Input Mode" = "com.apple.inputmethod.Roman";
-            InputSourceKind = "Input Mode";
-          }
-          {
-            "Bundle ID" = "com.google.inputmethod.Japanese";
-            "Input Mode" = "com.apple.inputmethod.Japanese";
-            InputSourceKind = "Input Mode";
-          }
-          {
-            "Bundle ID" = "com.google.inputmethod.Japanese";
-            InputSourceKind = "Keyboard Input Method";
-          }
-          {
-            "Bundle ID" = "dev.ensan.inputmethod.azooKeyMac";
-            "Input Mode" = "com.apple.inputmethod.Japanese";
-            InputSourceKind = "Input Mode";
-          }
-          {
-            "Bundle ID" = "dev.ensan.inputmethod.azooKeyMac";
-            InputSourceKind = "Keyboard Input Method";
-          }
-          {
-            "Bundle ID" = "com.apple.inputmethod.Kotoeri.RomajiTyping";
-            "Input Mode" = "com.apple.inputmethod.Japanese";
-            InputSourceKind = "Input Mode";
-          }
-          {
-            "Bundle ID" = "com.apple.inputmethod.Kotoeri.RomajiTyping";
-            InputSourceKind = "Keyboard Input Method";
-          }
-          {
-            "Bundle ID" = "com.apple.CharacterPaletteIM";
-            InputSourceKind = "Non Keyboard Input Method";
-          }
-        ];
       };
       "com.apple.symbolichotkeys" = {
         AppleSymbolicHotKeys = {
