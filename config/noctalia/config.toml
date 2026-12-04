@@ -35,3 +35,9 @@ show_all_outputs = false
 # Lachesis のメニューバーと同じく、日付・曜日・秒まで表示する。
 [widget.clock]
 format = "{:%-m/%-d(%a) %H:%M:%S}"
+
+# AeroGrid (Option+Tab のグリッド) の配色。パレットが変わるたびに (壁紙・ライト/ダークの切り替えなど)
+# templates/aerogrid.json を描画して書き出し、config/quickshell/aerogrid/Theme.qml が読み込む。
+[theme.templates.user.aerogrid]
+input_path = "./templates/aerogrid.json"
+output_path = "$XDG_CACHE_HOME/aerogrid-colors.json"

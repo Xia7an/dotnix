@@ -4,6 +4,7 @@
 //   Esc・外側のクリック: 何も変えずに閉じる
 // 状態とレイアウトは model.mjs (tests/aerogrid-model-test.mjs でテスト)。
 import QtQuick
+import QtQuick.Effects
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Wayland
@@ -19,6 +20,8 @@ Scope {
     property var cards: []
     property var rows: []
     property ShellScreen targetScreen: Quickshell.screens[0]
+    // 選択の移動やスクロールを滑らかに動かす。開いた直後の配置 (0 からの移動) は動かさない。
+    property bool animate: false
 
     GlobalShortcut {
         appid: "aerogrid"
@@ -45,6 +48,9 @@ Scope {
         rows = s.rows.map((row, rowIndex) => ({ rowIndex }));
         session = s;
         revision++;
+        hideWindow.stop();
+        windowShown = true;
+        Qt.callLater(() => { if (root.session) root.animate = true; });
     }
 
     function move(direction) {
@@ -56,6 +62,7 @@ Scope {
         const s = session;
         if (!s)
             return;
+        animate = false;
         session = null;
         revision++;
         cards = [];
@@ -66,6 +73,19 @@ Scope {
         pendingFocus = target ? target.toplevel.address : "";
         if (pendingFocus)
             focusFallback.restart();
+        // カードは Repeater が後で (DeferredDelete) 破棄する。ウィンドウを同時に隠すと、破棄のときに
+        // 隠したウィンドウの描画ノードを片付けようとして Quickshell が落ちる (プレビューの角を丸める
+        // ClippingRectangle のレイヤーで起きる)。中身は上で消えているので、破棄を待ってから隠す。
+        hideWindow.restart();
+    }
+
+    // PanelWindow を表示するか。session とは別に持ち、閉じるときは hideWindow で少し遅らせて隠す。
+    property bool windowShown: false
+
+    Timer {
+        id: hideWindow
+        interval: 100
+        onTriggered: root.windowShown = false
     }
 
     property string pendingFocus: ""
@@ -92,13 +112,13 @@ Scope {
 
     Timer {
         id: focusFallback
-        interval: 300
+        interval: 400 // hideWindow (100ms) で閉じてから
         onTriggered: root.focusPending()
     }
 
     PanelWindow {
         id: window
-        visible: root.session !== null
+        visible: root.windowShown
         screen: root.targetScreen
         anchors {
             top: true
@@ -112,7 +132,10 @@ Scope {
         WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
         WlrLayershell.namespace: "aerogrid-grid"
 
-        onVisibleChanged: if (visible) keys.forceActiveFocus()
+        onVisibleChanged: if (visible) {
+            keys.forceActiveFocus();
+            openAnimation.restart();
+        }
 
         MouseArea {
             anchors.fill: parent
@@ -144,8 +167,16 @@ Scope {
             }
         }
 
+        // 画面全体を少し暗くして、グリッドに目が行くようにする。
         Rectangle {
-            id: popup
+            id: backdrop
+            visible: root.session !== null
+            anchors.fill: parent
+            color: Theme.backdrop
+        }
+
+        Item {
+            id: stage
             // revision ごとに新しいオブジェクトにして、参照しているバインディングを確実に更新する。
             readonly property var s: { root.revision; return root.session ? Object.assign({}, root.session) : null; }
             visible: s !== null
@@ -153,102 +184,235 @@ Scope {
             y: s?.y ?? 0
             width: s?.width ?? 0
             height: s?.height ?? 0
-            radius: 18
-            color: Theme.popup
 
-            MouseArea {
-                anchors.fill: parent // 一覧の中のクリックでは閉じない
-            }
-
-            Text {
-                x: popup.s?.text.title.x ?? 0
-                y: popup.s?.text.title.y ?? 0
-                width: popup.s?.text.title.width ?? 0
-                text: popup.s ? `Windows   ·   ${popup.s.windowCount} windows / ${popup.s.rows.length} workspaces` : ""
-                color: Theme.text
-                font.pixelSize: 19
-                elide: Text.ElideRight
-            }
-            Text {
-                x: popup.s?.text.hint1.x ?? 0
-                y: popup.s?.text.hint1.y ?? 0
-                text: "h l  ウィンドウ    j k  ワークスペース"
-                color: Theme.dim
-                font.pixelSize: 12
-            }
-            Text {
-                x: popup.s?.text.hint2.x ?? 0
-                y: popup.s?.text.hint2.y ?? 0
-                text: "⌥ を離すと確定 · Esc 取消"
-                color: Theme.dim
-                font.pixelSize: 12
-            }
-            Text {
-                readonly property int last: popup.s ? Model.lastVisibleRow(popup.s) : 0
-                x: popup.s?.text.range.x ?? 0
-                y: popup.s?.text.range.y ?? 0
-                width: popup.s?.text.range.width ?? 0
-                horizontalAlignment: Text.AlignRight
-                text: popup.s ? `${popup.s.firstRow > 0 ? "↑ " : ""}${popup.s.firstRow + 1}–${last + 1} / ${popup.s.rows.length}`
-                    + `${last < popup.s.rows.length - 1 ? " ↓" : ""}` : ""
-                color: Theme.dim
-                font.pixelSize: 12
+            // 開くときに、ふわっと拡大しながら出す。
+            ParallelAnimation {
+                id: openAnimation
+                NumberAnimation { target: stage; property: "scale"; from: 0.96; to: 1; duration: 200; easing.type: Easing.OutCubic }
+                NumberAnimation { target: stage; property: "opacity"; from: 0; to: 1; duration: 140; easing.type: Easing.OutCubic }
+                NumberAnimation { target: backdrop; property: "opacity"; from: 0; to: 1; duration: 200; easing.type: Easing.OutCubic }
             }
 
-            // 行見出し: ワークスペース名、表示範囲、横スクロールの矢印
-            Repeater {
-                model: root.rows
+            RectangularShadow {
+                anchors.fill: popup
+                radius: popup.radius
+                blur: 48
+                offset.y: 14
+                color: Qt.alpha(Theme.shadow, Theme.dark ? 0.5 : 0.22)
+            }
+
+            Rectangle {
+                id: popup
+                readonly property var s: stage.s
+                anchors.fill: parent
+                radius: Theme.popupRadius
+                color: Theme.popup
+                border.width: 1
+                border.color: Theme.popupBorder
+
+                MouseArea {
+                    anchors.fill: parent // 一覧の中のクリックでは閉じない
+                }
+
+                // 見出し
+                Text {
+                    x: popup.s?.text.title.x ?? 0
+                    y: popup.s?.text.title.y ?? 0
+                    height: popup.s?.text.title.height ?? 0
+                    verticalAlignment: Text.AlignVCenter
+                    text: "ウィンドウ"
+                    color: Theme.text
+                    font.family: Theme.fontFamily
+                    font.pixelSize: 18
+                    font.weight: Font.Bold
+                }
+
+                // 選んでいる行の帯
+                Rectangle {
+                    readonly property var st: popup.s ? Model.rowState(popup.s, popup.s.selectedRow) : null
+                    visible: st !== null
+                    x: 10
+                    width: popup.width - 20
+                    y: (st?.y ?? 0) - (popup.s?.gap ?? 0) / 2
+                    height: popup.s?.rowHeight ?? 0
+                    radius: Theme.cardRadius + 4
+                    color: Theme.selectedRow
+                    Behavior on y { enabled: root.animate; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                }
+
+                // 行見出し: ワークスペース名のバッジと、横スクロールの矢印 (隠れたウィンドウがある向き)。
+                // 縦スクロールで出入りする行が枠の外にはみ出さないよう、行の範囲で切り取る。
                 Item {
-                    id: rowLabel
-                    required property var modelData
-                    // popup.s は revision ごとに変わるので、row.first などの変化もここで拾える。
-                    readonly property var row: popup.s?.rows[modelData.rowIndex] ?? null
-                    readonly property var st: popup.s ? Model.rowState(popup.s, modelData.rowIndex) : null
-                    readonly property bool selected: modelData.rowIndex === popup.s?.selectedRow
-                    readonly property color tint: selected ? Theme.accent : Theme.dim
-                    visible: (st?.visible ?? false) && row !== null
-                    y: st?.y ?? 0
-                    Text {
-                        x: popup.s?.rowText.name.x ?? 0
-                        y: popup.s?.rowText.name.y ?? 0
-                        width: popup.s?.rowText.name.width ?? 0
-                        text: rowLabel.row?.name ?? ""
-                        color: rowLabel.tint
-                        font.pixelSize: 18
-                        elide: Text.ElideRight
-                    }
-                    Text {
-                        x: popup.s?.rowText.range.x ?? 0
-                        y: popup.s?.rowText.range.y ?? 0
-                        text: rowLabel.row ? `${rowLabel.row.first + 1}–${rowLabel.st.last + 1}/${rowLabel.row.windows.length}` : ""
-                        color: rowLabel.tint
-                        font.pixelSize: 11
-                    }
-                    Text {
-                        x: popup.s?.rowText.arrow.x ?? 0
-                        y: popup.s?.rowText.arrow.y ?? 0
-                        text: rowLabel.row ? `${rowLabel.row.first > 0 ? "← " : ""}${rowLabel.st.last < rowLabel.row.windows.length - 1 ? "→" : ""}` : ""
-                        color: rowLabel.tint
-                        font.pixelSize: 14
+                    id: labelArea
+                    y: (popup.s?.rowsTop ?? 0) - (popup.s?.gap ?? 0) / 2
+                    width: (popup.s?.cardsLeft ?? 0) - (popup.s?.gap ?? 0) / 2
+                    height: (popup.s?.visibleRows ?? 0) * (popup.s?.rowHeight ?? 0)
+                    clip: true
+
+                    Repeater {
+                        model: root.rows
+                        Item {
+                            id: rowLabel
+                            required property var modelData
+                            // popup.s は revision ごとに変わるので、row.first などの変化もここで拾える。
+                            readonly property var row: popup.s?.rows[modelData.rowIndex] ?? null
+                            readonly property var st: popup.s ? Model.rowState(popup.s, modelData.rowIndex) : null
+                            readonly property bool selected: modelData.rowIndex === popup.s?.selectedRow
+                            readonly property bool scrollable: (row?.windows.length ?? 0) > (popup.s?.columns ?? 0)
+                            opacity: (st?.visible ?? false) && row !== null ? 1 : 0
+                            visible: opacity > 0
+                            y: (st?.y ?? 0) - labelArea.y
+                            Behavior on y { enabled: root.animate; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                            Behavior on opacity { enabled: root.animate; NumberAnimation { duration: 140 } }
+
+                            Rectangle {
+                                x: popup.s?.rowText.name.x ?? 0
+                                y: popup.s?.rowText.name.y ?? 0
+                                height: popup.s?.rowText.name.height ?? 0
+                                width: Math.min(popup.s?.rowText.name.width ?? 0, Math.max(height, nameText.implicitWidth + 20))
+                                radius: height / 2
+                                color: rowLabel.selected ? Theme.primary : Theme.keycap
+                                Behavior on color { ColorAnimation { duration: 140 } }
+                                Text {
+                                    id: nameText
+                                    anchors.centerIn: parent
+                                    width: Math.min(implicitWidth, parent.width - 12)
+                                    text: rowLabel.row?.name ?? ""
+                                    color: rowLabel.selected ? Theme.textOnPrimary : Theme.dim
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: 14
+                                    font.weight: Font.DemiBold
+                                    elide: Text.ElideRight
+                                }
+                            }
+                            Row {
+                                visible: rowLabel.scrollable
+                                x: (popup.s?.rowText.range.x ?? 0) + 2
+                                y: popup.s?.rowText.range.y ?? 0
+                                height: popup.s?.rowText.range.height ?? 0
+                                spacing: 8
+                                Repeater {
+                                    model: [
+                                        { glyph: "‹", on: (rowLabel.row?.first ?? 0) > 0 },
+                                        { glyph: "›", on: (rowLabel.st?.last ?? 0) < (rowLabel.row?.windows.length ?? 0) - 1 },
+                                    ]
+                                    Text {
+                                        required property var modelData
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: modelData.glyph
+                                        color: rowLabel.selected ? Theme.primary : Theme.dim
+                                        opacity: modelData.on ? 1 : 0.25
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: 18
+                                        font.weight: Font.Bold
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
-            }
 
-            // カードはセッション中ずっと同じもの (root.cards) を使い、位置・表示・選択だけ更新する。
-            Repeater {
-                model: root.cards
-                WindowCard {
-                    required property var modelData
-                    readonly property var st: popup.s ? Model.cardState(popup.s, modelData.rowIndex, modelData.index) : null
-                    toplevel: modelData.window.toplevel
-                    visible: st?.visible ?? false
-                    selected: st?.selected ?? false
-                    x: st?.x ?? 0
-                    y: st?.y ?? 0
-                    width: popup.s?.cardWidth ?? 0
-                    height: popup.s?.cardHeight ?? 0
+                // カードはセッション中ずっと同じもの (root.cards) を使い、位置・表示・選択だけ更新する。
+                // スクロールでカードが滑って出入りするので、カードの範囲で切り取る。
+                Item {
+                    id: cardArea
+                    x: (popup.s?.cardsLeft ?? 0) - (popup.s?.gap ?? 0) / 2
+                    y: labelArea.y
+                    width: (popup.s?.columns ?? 0) * ((popup.s?.cardWidth ?? 0) + (popup.s?.gap ?? 0))
+                    height: labelArea.height
+                    clip: true
+
+                    Repeater {
+                        model: root.cards
+                        WindowCard {
+                            required property var modelData
+                            readonly property var st: popup.s ? Model.cardState(popup.s, modelData.rowIndex, modelData.index) : null
+                            toplevel: modelData.window.toplevel
+                            opacity: (st?.visible ?? false) ? 1 : 0
+                            visible: opacity > 0
+                            selected: st?.selected ?? false
+                            x: (st?.x ?? 0) - cardArea.x
+                            y: (st?.y ?? 0) - cardArea.y
+                            width: popup.s?.cardWidth ?? 0
+                            height: popup.s?.cardHeight ?? 0
+                            Behavior on x { enabled: root.animate; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                            Behavior on y { enabled: root.animate; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                            Behavior on opacity { enabled: root.animate; NumberAnimation { duration: 140 } }
+                        }
+                    }
+                }
+
+                // フッター: 区切り線、キー操作の案内、縦スクロールの範囲
+                Rectangle {
+                    x: 24
+                    width: popup.width - 48
+                    y: (popup.s?.text.hint1.y ?? 0) - (popup.s?.gap ?? 0) / 2 - 1
+                    height: 1
+                    color: Theme.popupBorder
+                }
+                Row {
+                    x: popup.s?.text.hint1.x ?? 0
+                    y: popup.s?.text.hint1.y ?? 0
+                    height: popup.s?.text.hint1.height ?? 0
+                    spacing: 5
+                    Key { label: "h" }
+                    Key { label: "l" }
+                    Caption { text: "ウィンドウ" }
+                    Item { width: 12; height: 1 }
+                    Key { label: "j" }
+                    Key { label: "k" }
+                    Caption { text: "ワークスペース" }
+                }
+                Row {
+                    x: popup.s?.text.hint2.x ?? 0
+                    y: popup.s?.text.hint2.y ?? 0
+                    height: popup.s?.text.hint2.height ?? 0
+                    spacing: 5
+                    Key { label: "⌥" }
+                    Caption { text: "離して確定" }
+                    Item { width: 12; height: 1 }
+                    Key { label: "Esc" }
+                    Caption { text: "取消" }
+                }
+                Caption {
+                    readonly property int last: popup.s ? Model.lastVisibleRow(popup.s) : 0
+                    visible: popup.s ? popup.s.rows.length > popup.s.visibleRows : false
+                    x: popup.s?.text.range.x ?? 0
+                    y: popup.s?.text.range.y ?? 0
+                    width: popup.s?.text.range.width ?? 0
+                    height: popup.s?.text.range.height ?? 0
+                    horizontalAlignment: Text.AlignRight
+                    text: popup.s ? `${popup.s.firstRow > 0 ? "↑ " : ""}${popup.s.firstRow + 1}–${last + 1} / ${popup.s.rows.length}`
+                        + `${last < popup.s.rows.length - 1 ? " ↓" : ""}` : ""
                 }
             }
         }
+    }
+
+    // キーキャップ風の小さな角丸
+    component Key: Rectangle {
+        property alias label: keyText.text
+        y: ((parent?.height ?? height) - height) / 2
+        implicitWidth: Math.max(20, keyText.implicitWidth + 12)
+        implicitHeight: 20
+        radius: 6
+        color: Theme.keycap
+        border.width: 1
+        border.color: Theme.outlineVariant
+        Text {
+            id: keyText
+            anchors.centerIn: parent
+            color: Theme.text
+            font.family: Theme.fontFamily
+            font.pixelSize: 11
+            font.weight: Font.DemiBold
+        }
+    }
+
+    component Caption: Text {
+        y: ((parent?.height ?? height) - height) / 2
+        color: Theme.dim
+        font.family: Theme.fontFamily
+        font.pixelSize: 12
     }
 }

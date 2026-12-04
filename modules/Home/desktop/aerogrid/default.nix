@@ -48,6 +48,9 @@ in
 
   xdg.configFile."hypr/aerogrid".source = hyprConfig;
   xdg.configFile."noctalia/config.toml".source = ../../../../config/noctalia/config.toml;
+  # AeroGrid の配色を書き出すテンプレート (config.toml の [theme.templates.user.aerogrid])。
+  xdg.configFile."noctalia/templates/aerogrid.json".source =
+    ../../../../config/noctalia/templates/aerogrid.json;
   xdg.configFile."quickshell/aerogrid".source = ../../../../config/quickshell/aerogrid;
 
   home.packages = with pkgs; [

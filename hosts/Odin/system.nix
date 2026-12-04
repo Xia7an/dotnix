@@ -27,12 +27,31 @@
     ../../modules/NixOS/desktop/nvidia.nix
     ../../modules/NixOS/desktop/hyprland-aerogrid.nix
     ../../modules/NixOS/desktop/nautilus.nix
+    ../../modules/NixOS/desktop/gnome-keyring.nix
     ../../modules/NixOS/virtualisation/docker.nix
   ];
 
-  # UEFI + systemd-boot。インストール時のディスク構成に合わせて変更する。
-  boot.loader.systemd-boot.enable = true;
+  # UEFI + GRUB (Windows とのデュアルブート)。
+  # Windows の ESP は別ディスク (nvme0n1p4) にあるので、その FS UUID で探して
+  # Windows Boot Manager をチェーンロードするエントリを固定で追加する。
+  # (os-prober は検出結果が実行時の環境に左右されるので使わない)
   boot.loader.efi.canTouchEfiVariables = true;
+  boot.loader.grub = {
+    enable = true;
+    efiSupport = true;
+    device = "nodev";
+    extraEntries = ''
+      menuentry "Windows 11" --class windows {
+        insmod part_gpt
+        insmod fat
+        insmod chain
+        search --no-floppy --fs-uuid --set=root 0167-E780
+        chainloader /EFI/Microsoft/Boot/bootmgfw.efi
+      }
+    '';
+  };
+  # Windows のドライブをマウントできるようにする。
+  boot.supportedFilesystems = [ "ntfs" ];
 
   # ハイバネート: RAM (32GB) を書き出せるサイズのスワップファイルを用意する。
   # systemd initrd を使うと、systemd が EFI 変数 (HibernateLocation) に復帰先を記録するため

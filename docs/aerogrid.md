@@ -51,6 +51,14 @@ Hammerspoon 版 (`docs/aerospace-window-grid.md`) と同じ。
 最大 4 列 × 6 行。行ごとに選択と横スクロールを保持する。プレビューは
 `hyprland-toplevel-export` で取得し、取れないときはアプリのアイコンを出す。
 
+見た目は noctalia に合わせる。配色は noctalia のパレット (壁紙から作る Material の配色) を使い、
+パレットが変わると (壁紙やライト/ダークの切り替え) 開いていても追従する。仕組みは、noctalia の
+ユーザーテンプレート (`config.toml` の `[theme.templates.user.aerogrid]`) が
+`config/noctalia/templates/aerogrid.json` を `~/.cache/aerogrid-colors.json` に書き出し、
+`Theme.qml` がそれを監視して読み込む。ファイルが無いうちは `Theme.qml` の既定 (ダーク) の配色になる。
+書き出されないときは `noctalia msg templates-apply` で書き出し直せる。
+ポップアップの下は Hyprland の `layerrule` (`rules.conf`) でぼかす。
+
 Option を Tab よりかなり早く離すと、一覧がキーボードを受け取る前に離したことになり、
 開いたままになることがある。その場合は Esc で閉じるか、Option を押して離すと確定する。
 
@@ -83,6 +91,7 @@ Command+Tab で次、Command+Shift+Tab で前、Command を離すとフォーカ
   - `nvidia.conf`: NVIDIA 用の環境変数
 - `config/noctalia/config.toml`: noctalia の設定 (`~/.config/noctalia/config.toml` に配置)。
   設定画面で変えた値は `~/.config/noctalia/settings.toml` に保存され、こちらより優先される。
+- `config/noctalia/templates/aerogrid.json`: AeroGrid の配色を書き出す noctalia のテンプレート
 - `config/quickshell/aerogrid/`: AeroGrid の設定 (`~/.config/quickshell/aerogrid/` に配置)
   - `shell.qml`、`WindowGrid.qml`、`WindowPlacement.qml`、`WindowCard.qml`、`Theme.qml`
   - `model.mjs`: グリッドの状態とレイアウト (Quickshell 非依存、テスト対象)
