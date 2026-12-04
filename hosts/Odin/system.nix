@@ -63,6 +63,10 @@
     }
   ];
   boot.initrd.systemd.enable = true;
+  # systemd の既定 (HibernateMode=platform) だとイメージ書き出し後に ACPI S4 に入るが、
+  # このマザーボードでは S4 から USB 機器や NIC などのウェイク要因ですぐに起き上がり、
+  # 電源が落ちた直後に再起動してしまう。S5 (通常の電源断) で落とすようにする。
+  systemd.sleep.settings.Sleep.HibernateMode = "shutdown";
   # NVIDIA の VRAM をハイバネート/サスペンド時に退避・復元する (nvidia-hibernate.service 等)。
   hardware.nvidia.powerManagement.enable = lib.mkForce true;
 
