@@ -193,6 +193,35 @@ in
     fi
   '';
 
+  # Hyprland などでは XDG_CURRENT_DESKTOP から GNOME/KDE と判定できず、VSCode (Electron) は
+  # OS のキーリングを使わず basic (平文同然) にフォールバックする。gnome-keyring は
+  # Secret Service として動いているので、libsecret を明示的に使わせる。
+  # argv.json は VSCode 自身も書き換える (crash-reporter-id, locale など) うえコメント付きの
+  # JSONC なので、symlink や jq マージはせず password-store の行だけを差し込む/書き換える。
+  home.activation.vscodeArgvPasswordStore = lib.mkIf pkgs.stdenv.hostPlatform.isLinux (
+    lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+      PATH=${
+        lib.makeBinPath [
+          pkgs.gnused
+          pkgs.gnugrep
+          pkgs.coreutils
+        ]
+      }''${PATH:+:}$PATH
+      target="${config.home.homeDirectory}/.vscode/argv.json"
+
+      if [[ -v DRY_RUN ]]; then
+        verboseEcho "Would set password-store=gnome-libsecret in $target"
+      elif [ ! -e "$target" ]; then
+        mkdir -p "$(dirname "$target")"
+        printf '{\n\t"password-store": "gnome-libsecret"\n}\n' > "$target"
+      elif grep -qE '^[[:space:]]*"password-store"' "$target"; then
+        sed -i -E 's/^([[:space:]]*"password-store"[[:space:]]*:[[:space:]]*)"[^"]*"/\1"gnome-libsecret"/' "$target"
+      else
+        sed -i '0,/^{/s//{\n\t"password-store": "gnome-libsecret",/' "$target"
+      fi
+    ''
+  );
+
   xdg.configFile."code-flags.conf" = {
     text = ''
       --enable-wayland-ime

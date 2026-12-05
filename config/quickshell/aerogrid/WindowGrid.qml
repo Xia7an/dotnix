@@ -2,6 +2,10 @@
 //   h/l・左右: 同じワークスペース内の前後のウィンドウ    j/k・上下: 下/上のワークスペース
 //   Option を離す: 選んだウィンドウにフォーカス (隠れていれば、そのワークスペースを元のモニタに表示)
 //   Esc・外側のクリック: 何も変えずに閉じる
+// マウスの戻るボタン (mouse:278) を押している間も開く。
+//   カーソル: その位置のウィンドウを選ぶ    縦ホイール: 行のスクロール    横ホイール: カーソルの行の横スクロール
+//   戻るボタンを離す: カーソルの位置のウィンドウ (無ければ選んでいるウィンドウ) にフォーカス
+//   カードのクリック: そのウィンドウにフォーカス (キーボードで開いたときも同じ)
 // 状態とレイアウトは model.mjs (tests/aerogrid-model-test.mjs でテスト)。
 import QtQuick
 import QtQuick.Effects
@@ -28,10 +32,88 @@ Scope {
         name: "grid"
         description: "Window grid (Option+Tab)"
         // 表示中の Tab の押し直しや自動リピートでは何もしない。
-        onPressed: if (!root.session) root.open()
+        onPressed: if (!root.session) root.open(false)
     }
 
-    function open() {
+    // マウスの戻るボタン。Hyprland の global は押したときと離したときの両方を送る。
+    GlobalShortcut {
+        appid: "aerogrid"
+        name: "mouse-grid"
+        description: "Window grid while the mouse back button is held"
+        onPressed: if (!root.session) root.open(true)
+        onReleased: if (root.session && root.mouseMode) root.finishAtPointer()
+    }
+
+    // マウスの戻るボタンで開いたか (離したときに確定する)。
+    property bool mouseMode: false
+    // カーソルで選択するか。キーボードで開いたときは、一覧がカーソルの下に現れただけで初期選択が
+    // 変わらないよう、カーソルが動くかホイールを回すまで選ばない。
+    property bool pointerActive: false
+    property var pointerStart: null // 最初に受け取ったカーソル位置 (ウィンドウ座標)
+    property real wheelX: 0 // ホイールの回転量の端数 (タッチパッドの細かい量を 120 で 1 段にまとめる)
+    property real wheelY: 0
+
+    // ポップアップ内の (x, y) にあるカードを選ぶ。
+    function selectAt(x, y) {
+        const hit = session ? Model.cardAt(session, x, y) : null;
+        if (hit && Model.select(session, hit.rowIndex, hit.index))
+            revision++;
+        return hit !== null;
+    }
+
+    // カーソルが動いたとき。scenePos はウィンドウ座標 (開くときの拡大アニメーションの影響を受けない)。
+    function pointerMoved(x, y, scenePos) {
+        if (!session)
+            return;
+        if (!pointerActive) {
+            if (!pointerStart) {
+                pointerStart = scenePos;
+                if (!mouseMode)
+                    return;
+            } else if (Math.hypot(scenePos.x - pointerStart.x, scenePos.y - pointerStart.y) < 4) {
+                return;
+            }
+            pointerActive = true;
+        }
+        selectAt(x, y);
+    }
+
+    // ホイール: 縦は行、横はカーソルの行 (行の外なら選んでいる行) をスクロールする。
+    function scrollByWheel(event) {
+        const s = session;
+        if (!s)
+            return;
+        wheelY += event.angleDelta.y;
+        wheelX += event.angleDelta.x;
+        let changed = false;
+        // angleDelta は上・左へ回すと正。
+        while (Math.abs(wheelY) >= 120) {
+            const step = wheelY > 0 ? -1 : 1;
+            wheelY += step * 120;
+            changed = Model.scrollRows(s, step) || changed;
+        }
+        const rowIndex = Model.rowAt(s, event.y);
+        while (Math.abs(wheelX) >= 120) {
+            const step = wheelX > 0 ? -1 : 1;
+            wheelX += step * 120;
+            changed = Model.scrollRow(s, rowIndex >= 0 ? rowIndex : s.selectedRow, step) || changed;
+        }
+        if (!changed)
+            return;
+        // 中身がカーソルの下で動いたので、カーソルの位置のカードを選び直す。
+        pointerActive = true;
+        selectAt(event.x, event.y);
+        revision++;
+    }
+
+    // 戻るボタンを離したとき: カーソルの位置のウィンドウ (無ければ選んでいるウィンドウ) にフォーカスする。
+    function finishAtPointer() {
+        if (pointer.containsMouse)
+            selectAt(pointer.mouseX, pointer.mouseY);
+        finish(true);
+    }
+
+    function open(viaMouse) {
         const monitor = Hyprland.focusedMonitor;
         const screen = Quickshell.screens.find(s => s.name === monitor?.name) ?? Quickshell.screens[0];
         const windows = Hyprland.toplevels.values
@@ -44,6 +126,11 @@ Scope {
         Model.layout(s, { x: 0, y: 0, width: screen.width, height: screen.height });
         Hyprland.refreshToplevels(); // アプリ名 (class) を最新にする
         targetScreen = screen;
+        mouseMode = viaMouse;
+        pointerActive = false;
+        pointerStart = null;
+        wheelX = 0;
+        wheelY = 0;
         cards = Model.allCards(s);
         rows = s.rows.map((row, rowIndex) => ({ rowIndex }));
         session = s;
@@ -210,8 +297,18 @@ Scope {
                 border.width: 1
                 border.color: Theme.popupBorder
 
+                // 一覧の中のクリックでは閉じない (カードのクリックはそのウィンドウにフォーカス)。
+                // 座標はポップアップ内で、model.mjs の座標と同じ。
                 MouseArea {
-                    anchors.fill: parent // 一覧の中のクリックでは閉じない
+                    id: pointer
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    onPositionChanged: mouse => root.pointerMoved(mouse.x, mouse.y, pointer.mapToItem(null, mouse.x, mouse.y))
+                    onWheel: event => root.scrollByWheel(event)
+                    onClicked: mouse => {
+                        if (root.selectAt(mouse.x, mouse.y))
+                            root.finish(true);
+                    }
                 }
 
                 // 見出し
@@ -368,7 +465,7 @@ Scope {
                     y: popup.s?.text.hint2.y ?? 0
                     height: popup.s?.text.hint2.height ?? 0
                     spacing: 5
-                    Key { label: "⌥" }
+                    Key { label: root.mouseMode ? "戻る" : "⌥" }
                     Caption { text: "離して確定" }
                     Item { width: 12; height: 1 }
                     Key { label: "Esc" }

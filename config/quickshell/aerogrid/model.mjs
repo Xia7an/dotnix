@@ -207,3 +207,63 @@ export function cardState(s, rowIndex, index) {
         selected: rowIndex === s.selectedRow && index === row?.selected,
     };
 }
+
+// ---- マウス操作 (マウスの戻るボタンで開いたときや、表示中のカーソル操作) ----
+
+// 表示中の行のうち、ポップアップ内の y を含む行の番号 (無ければ -1)。
+export function rowAt(s, y) {
+    if (y < s.rowsTop - s.gap / 2)
+        return -1;
+    const rowIndex = s.firstRow + Math.floor((y - s.rowsTop + s.gap / 2) / s.rowHeight);
+    return rowIndex <= lastVisibleRow(s) ? rowIndex : -1;
+}
+
+// ポップアップ内の (x, y) にある表示中のカード: { rowIndex, index } (無ければ null)。
+// カードの間の隙間は、近い方のカードに含める (カーソルを動かしている途中で選択が途切れない)。
+export function cardAt(s, x, y) {
+    const rowIndex = rowAt(s, y);
+    if (rowIndex < 0)
+        return null;
+    const row = s.rows[rowIndex];
+    const left = s.cardsLeft - s.gap / 2;
+    const column = Math.floor((x - left) / (s.cardWidth + s.gap));
+    const index = row.first + column;
+    if (x < left || column >= s.columns || index >= row.windows.length)
+        return null;
+    return { rowIndex, index };
+}
+
+// カード (rowIndex, index) を選ぶ。
+export function select(s, rowIndex, index) {
+    const row = s.rows[rowIndex];
+    if (!row || index < 0 || index >= row.windows.length)
+        return false;
+    const changed = s.selectedRow !== rowIndex || row.selected !== index;
+    s.selectedRow = rowIndex;
+    row.selected = index;
+    reveal(s);
+    return changed;
+}
+
+// 縦スクロール: 表示する行を delta 行ずらす。選択が範囲外に出たら、範囲内の端の行に移す。
+export function scrollRows(s, delta) {
+    const firstRow = Math.max(0, Math.min(s.rows.length - s.visibleRows, s.firstRow + delta));
+    if (firstRow === s.firstRow)
+        return false;
+    s.firstRow = firstRow;
+    s.selectedRow = Math.max(firstRow, Math.min(lastVisibleRow(s), s.selectedRow));
+    return true;
+}
+
+// 横スクロール: 行 rowIndex の表示を delta 枚ずらす。その行の選択が範囲外に出たら、範囲内の端に移す。
+export function scrollRow(s, rowIndex, delta) {
+    const row = s.rows[rowIndex];
+    if (!row)
+        return false;
+    const first = Math.max(0, Math.min(row.windows.length - s.columns, row.first + delta));
+    if (first === row.first)
+        return false;
+    row.first = first;
+    row.selected = Math.max(first, Math.min(first + s.columns - 1, row.selected));
+    return true;
+}

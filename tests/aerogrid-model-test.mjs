@@ -149,6 +149,50 @@ for (const [name, metrics, area] of [
     assert.ok(r.name.x + r.name.width <= s.cardsLeft, `${name}: 行見出しとカードが重ならない`);
 }
 
+// マウス: カーソル位置のカード、縦横のスクロール。
+{
+    const many = Array.from({ length: 7 }, (_, i) => w(i + 1, 'A'));
+    const rows = Array.from({ length: 8 }, (_, i) => w(100 + i, `R${i}`));
+    const s = M.layout(M.buildSession([...many, ...rows], 1), frame);
+    // カードの中央と隙間はそのカード、見出しや範囲外は null。
+    for (const c of M.visibleCards(s)) {
+        assert.deepEqual(M.cardAt(s, c.x + s.cardWidth / 2, c.y + s.cardHeight / 2), { rowIndex: c.rowIndex, index: c.index });
+        assert.deepEqual(M.cardAt(s, c.x + s.cardWidth + s.gap / 2 - 1, c.y + s.cardHeight + s.gap / 2 - 1),
+            { rowIndex: c.rowIndex, index: c.index });
+    }
+    assert.equal(M.cardAt(s, 10, s.rowsTop + 10), null);
+    assert.equal(M.cardAt(s, s.cardsLeft + s.cardWidth * 2, s.rowsTop + s.rowHeight + 10), null, '1 枚だけの行の 2 枚目の位置');
+    assert.equal(M.cardAt(s, s.cardsLeft + 10, s.rowsTop + s.visibleRows * s.rowHeight + 10), null);
+    assert.equal(M.rowAt(s, 5), -1);
+
+    // 選択。表示中のカードなら表示は動かない。
+    assert.equal(M.select(s, 1, 0), true);
+    assert.equal(M.selectedWindow(s).id, 100);
+    assert.equal(M.select(s, 1, 0), false);
+    assert.equal(M.select(s, 1, 5), false, '範囲外は選ばない');
+
+    // 縦スクロールは端で止まり、選択は表示範囲内に残る。
+    assert.equal(M.scrollRows(s, -1), false);
+    assert.equal(M.scrollRows(s, 1), true);
+    assert.equal(s.firstRow, 1);
+    assert.equal(s.selectedRow, 1);
+    for (let i = 0; i < 10; i++) M.scrollRows(s, 1);
+    assert.equal(s.firstRow, s.rows.length - s.visibleRows);
+    assert.equal(s.selectedRow, s.firstRow);
+    assert.deepEqual(M.cardAt(s, s.cardsLeft + 10, s.rowsTop + 10), { rowIndex: s.firstRow, index: 0 });
+
+    // 横スクロールは行ごと。端で止まり、その行の選択は範囲内に残る。
+    M.scrollRows(s, -10);
+    assert.equal(M.scrollRow(s, 0, -1), false);
+    assert.equal(M.scrollRow(s, 0, 1), true);
+    assert.equal(s.rows[0].first, 1);
+    assert.equal(s.rows[0].selected, 1);
+    for (let i = 0; i < 10; i++) M.scrollRow(s, 0, 1);
+    assert.equal(s.rows[0].first, 3);
+    assert.deepEqual(M.cardAt(s, s.cardsLeft + 10, s.rowsTop + 10), { rowIndex: 0, index: 3 });
+    assert.equal(M.scrollRow(s, 1, 1), false, '列に収まる行は動かない');
+}
+
 // ウィンドウ配置 (Raycast 相当)。奇数幅でも隙間・重なりなく作業領域を分ける。
 {
     const area = { x: 100, y: 32, width: 1921, height: 1047 };
