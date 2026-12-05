@@ -66,7 +66,54 @@
   # systemd の既定 (HibernateMode=platform) だとイメージ書き出し後に ACPI S4 に入るが、
   # このマザーボードでは S4 から USB 機器や NIC などのウェイク要因ですぐに起き上がり、
   # 電源が落ちた直後に再起動してしまう。S5 (通常の電源断) で落とすようにする。
-  systemd.sleep.settings.Sleep.HibernateMode = "shutdown";
+  systemd.sleep.extraConfig = "HibernateMode=shutdown";
+
+  # 念のため、ハイバネート直前に USB 機器 (Magic Keyboard、Logi のレシーバーなど)・
+  # USB コントローラ・有線 LAN・PCIe ポートのウェイクをすべて切り、電源断の瞬間の
+  # 信号で起き上がらないようにする。切ったものは /run に記録し、復帰後に元へ戻す
+  # (サスペンドからキーボードで起こす動作はそのまま残る)。
+  systemd.services =
+    let
+      hibernateTargets = [
+        "hibernate.target"
+        "hybrid-sleep.target"
+        "suspend-then-hibernate.target"
+      ];
+      stateFile = "/run/hibernate-disabled-wakeup";
+    in
+    {
+      hibernate-disable-wakeup = {
+        description = "Disable device wakeup before hibernation";
+        wantedBy = hibernateTargets;
+        before = [
+          "systemd-hibernate.service"
+          "systemd-hybrid-sleep.service"
+          "systemd-suspend-then-hibernate.service"
+        ];
+        serviceConfig.Type = "oneshot";
+        script = ''
+          : > ${stateFile}
+          for f in /sys/bus/usb/devices/*/power/wakeup /sys/bus/pci/devices/*/power/wakeup; do
+            if [ "$(cat "$f" 2>/dev/null)" = enabled ]; then
+              echo disabled > "$f" && echo "$f" >> ${stateFile}
+            fi
+          done
+        '';
+      };
+      hibernate-restore-wakeup = {
+        description = "Restore device wakeup after hibernation";
+        wantedBy = hibernateTargets;
+        after = hibernateTargets;
+        serviceConfig.Type = "oneshot";
+        script = ''
+          [ -f ${stateFile} ] || exit 0
+          while read -r f; do
+            echo enabled > "$f" || true
+          done < ${stateFile}
+          rm -f ${stateFile}
+        '';
+      };
+    };
   # NVIDIA の VRAM をハイバネート/サスペンド時に退避・復元する (nvidia-hibernate.service 等)。
   hardware.nvidia.powerManagement.enable = lib.mkForce true;
 
