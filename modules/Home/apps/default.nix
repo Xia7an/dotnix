@@ -17,6 +17,7 @@
     ./document/pdf.nix
     ./explorer/dolphin.nix
     ./explorer/nautilus.nix
+    ./games/minecraft.nix
     ./media/multimedia.nix
     ./media/spotify.nix
     ./media/vlc.nix

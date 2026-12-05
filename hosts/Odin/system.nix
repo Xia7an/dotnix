@@ -26,6 +26,7 @@
     ../../modules/NixOS/desktop/gdm.nix
     ../../modules/NixOS/desktop/nvidia.nix
     ../../modules/NixOS/desktop/hyprland-aerogrid.nix
+    ../../modules/NixOS/desktop/xremap-mac.nix
     ../../modules/NixOS/desktop/nautilus.nix
     ../../modules/NixOS/desktop/gnome-keyring.nix
     ../../modules/NixOS/virtualisation/docker.nix

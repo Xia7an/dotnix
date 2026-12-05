@@ -97,6 +97,38 @@ Command+Tab で次、Command+Shift+Tab で前、Command を離すとフォーカ
 
 全画面のウィンドウは動かさない。
 
+## macOS 風のキー操作 (xremap)
+
+`modules/NixOS/desktop/xremap-mac.nix`。xremap がキーボードの入力を読み替える
+(アプリには Ctrl+文字 などとして届く)。Ghostty (`com.mitchellh.ghostty`) は対象外。
+
+| 操作 | 動作 (Ghostty 以外) |
+| --- | --- |
+| Command + A/C/V/X/Z/S/F/T/W/N/R/L など | Ctrl + 同じキー (全選択、コピー、ペーストなど)。Shift なども付けたまま届く (Command+Shift+Z でやり直し) |
+| Command + ←/→/↑/↓ | 行頭 / 行末 / 文頭 / 文末 |
+| Command + Delete | 行頭まで削除 |
+| Control + A / E | 行頭 / 行末 |
+| Control + F / B / N / P | → / ← / ↓ / ↑ |
+| Control + D / H | 後ろを削除 / 前を削除 |
+| Control + K | 行末まで切り取り (クリップボードへ) |
+| Control + Y | ペースト |
+
+Ghostty では Control は変えず (シェルや vim の操作をそのまま使う)、Command+C/V/T/W/N だけを
+Ghostty の Ctrl+Shift+C/V/T/W/N (コピー、ペースト、新規タブ、タブを閉じる、新規ウィンドウ) に変える。
+
+Control の読み替えは、修飾キーが Control だけのときに限る。Option+Control+hjkl
+(ウィンドウ配置) や、アプリの Ctrl+Shift+文字 のショートカットはそのまま届く。
+Hyprland のキー (Command+Tab/Space/Q、Command+Shift+4、Control+Command+Q) は読み替えない。
+
+- パッケージは nixpkgs の `xremap` (wlroots 版、キャッシュあり)。Hyprland は
+  wlr-foreign-toplevel に対応しているので、wlroots 版でアプリを判別できる。
+  `xremap.hyprland` はキャッシュに無いので使わない。
+- アプリの判別に Wayland への接続が要るので、ユーザーサービス (`systemctl --user status xremap`)
+  として `graphical-session.target` で起動する。ログは `journalctl --user -u xremap`。
+- 対象外にするアプリを増やすときは、`hyprctl clients` の class を `terminals` に加える。
+- 入力デバイスと `/dev/uinput` を使うため、ユーザーを `input`・`uinput` グループに入れる。
+  初めて適用したあとは、グループを反映するためにログインし直す。
+
 ## 構成
 
 - `config/hypr/aerogrid/`: Hyprland の設定 (`~/.config/hypr/aerogrid/` に配置)
@@ -116,6 +148,8 @@ Command+Tab で次、Command+Shift+Tab で前、Command を離すとフォーカ
   noctalia v5 は nixpkgs unstable にだけあるので `pkgs.unstable.noctalia` を使う (キャッシュあり)。
 - `modules/NixOS/desktop/hyprland-aerogrid.nix`: Hyprland 本体、ポータル、polkit、upower、
   power-profiles-daemon、PipeWire。ロック画面は PAM の `login` サービスで認証する。
+- `modules/NixOS/desktop/xremap-mac.nix`: macOS 風のキー操作 (Command のショートカット、Emacs 風の
+  Control)。`services.xremap` は xremap の flake のモジュール (`hosts/Odin/host.nix` で読み込む)。
 - `hosts/Odin/`: NixOS ホスト
 
 Quickshell が受け取るキーは、`keybinds.conf` の `global, aerogrid:<名前>` と

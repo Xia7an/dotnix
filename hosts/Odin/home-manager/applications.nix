@@ -15,5 +15,6 @@
     ../../../modules/Home/apps/communication/discord.nix
     ../../../modules/Home/apps/communication/slack.nix
     ../../../modules/Home/apps/explorer/nautilus.nix
+    ../../../modules/Home/apps/games/minecraft.nix
   ];
 }
