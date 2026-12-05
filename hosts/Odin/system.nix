@@ -63,15 +63,14 @@
     }
   ];
   boot.initrd.systemd.enable = true;
-  # systemd の既定 (HibernateMode=platform) だとイメージ書き出し後に ACPI S4 に入るが、
-  # このマザーボードでは S4 から USB 機器や NIC などのウェイク要因ですぐに起き上がり、
-  # 電源が落ちた直後に再起動してしまう。S5 (通常の電源断) で落とすようにする。
-  systemd.sleep.extraConfig = "HibernateMode=shutdown";
-
-  # 念のため、ハイバネート直前に USB 機器 (Magic Keyboard、Logi のレシーバーなど)・
-  # USB コントローラ・有線 LAN・PCIe ポートのウェイクをすべて切り、電源断の瞬間の
-  # 信号で起き上がらないようにする。切ったものは /run に記録し、復帰後に元へ戻す
-  # (サスペンドからキーボードで起こす動作はそのまま残る)。
+  # ハイバネートは systemd の既定 (HibernateMode=platform、ACPI S4) のままにする。
+  # HibernateMode=shutdown (S5) にすると、イメージ書き出し後の電源断でカーネルが固まり
+  # (ファンが回ったまま画面も出ず、電源ボタンも効かない)、長押しでしか落とせなかった。
+  #
+  # S4 では USB 機器 (Magic Keyboard、Logi のレシーバー)・USB コントローラ・有線 LAN・
+  # PCIe ポートのウェイクが有効だと、電源が落ちた直後に起き上がってしまう。
+  # そこでハイバネート直前にそれらのウェイクをすべて切る。切ったものは /run に記録し、
+  # 復帰後に元へ戻す (サスペンドからキーボードで起こす動作はそのまま残る)。
   systemd.services =
     let
       hibernateTargets = [
