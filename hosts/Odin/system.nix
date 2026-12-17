@@ -30,6 +30,7 @@
     ../../modules/NixOS/desktop/nautilus.nix
     ../../modules/NixOS/desktop/gnome-keyring.nix
     ../../modules/NixOS/virtualisation/docker.nix
+    ../../modules/NixOS/virtualisation/virtualbox.nix
   ];
 
   # UEFI + GRUB (Windows とのデュアルブート)。
