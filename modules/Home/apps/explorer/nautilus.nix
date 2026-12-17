@@ -21,5 +21,9 @@
     # Nautilus の裏で動く基盤まわりの GUI
     gnome-online-accounts-gtk # GNOME 設定なしでオンラインアカウントを追加する UI
     baobab # ディスク使用量
+    gnome-system-monitor # タスクマネージャー
+    # ポータル (xdg-desktop-portal-gtk) の「このリンクを開くアプリ」ダイアログが
+    # 「ソフトウェアで探す」で org.gnome.Software を呼ぶため
+    gnome-software
   ];
 }
