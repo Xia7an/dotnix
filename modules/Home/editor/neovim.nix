@@ -148,7 +148,10 @@ in
           persistence-nvim
           plenary-nvim
           render-markdown-nvim
-          rustaceanvim
+          # unstable の rustaceanvim (9.2.2) は checkPhase のテストが失敗して Hydra に
+          # キャッシュが無く手元ビルドになるため、キャッシュのある stable 版を使う。
+          # unstable 側がビルドできるようになったら戻せる。
+          { name = "rustaceanvim"; path = pkgs.vimPlugins.rustaceanvim; }
           snacks-nvim
           todo-comments-nvim
           tokyonight-nvim
