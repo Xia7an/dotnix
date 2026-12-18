@@ -193,6 +193,27 @@ in
     fi
   '';
 
+  # VSCode の多重起動防止は「バージョン文字列の先頭 4 文字」のソケット (1.14-main.sock など)
+  # で行われるため、1.129 と 1.144 のように離れたバージョン同士は同時に起動できてしまう。
+  # 両者は同じユーザーデータを使うので、後から起動した側は Service Worker DB のロックを取れず、
+  # webview (Claude Code のチャット画面など) が真っ白になる。
+  # 起こり得るのは次の 2 つなので、switch の最後に検出して警告する。
+  #   1. Nix 管理外の VSCode が /Applications に残っている
+  #   2. VSCode を起動したまま switch して、別バージョンに入れ替わった
+  home.activation.vscodeDuplicateCheck = lib.mkIf pkgs.stdenv.hostPlatform.isDarwin (
+    lib.hm.dag.entryAfter [ "linkGeneration" "installPackages" "copyApps" ] ''
+      if [ -e "/Applications/Visual Studio Code.app" ]; then
+        warnEcho "Nix 管理外の /Applications/Visual Studio Code.app があります。Nix 版と同時に起動すると webview が壊れるので削除してください。"
+      fi
+
+      if [ -n "''${oldGenPath:-}" ] \
+        && [ "$(readlink -f "$oldGenPath/home-path/bin/code")" != "$(readlink -f "$newGenPath/home-path/bin/code")" ] \
+        && /bin/ps -axo comm= | grep -F "Visual Studio Code.app/Contents/MacOS/Code" > /dev/null; then
+        warnEcho "VSCode が更新されましたが、古いバージョンが起動中です。Cmd+Q で完全に終了してから開き直してください。"
+      fi
+    ''
+  );
+
   # Hyprland などでは XDG_CURRENT_DESKTOP から GNOME/KDE と判定できず、VSCode (Electron) は
   # OS のキーリングを使わず basic (平文同然) にフォールバックする。gnome-keyring は
   # Secret Service として動いているので、libsecret を明示的に使わせる。

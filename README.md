@@ -48,7 +48,8 @@ NixOS、NixOS-WSL、nix-darwin、Home Manager の設定を 1 つの flake で管
 │   ├── nixos/                # NixOS 用テンプレート
 │   ├── nixos-desktop/        # デスクトップ向け NixOS 用テンプレート
 │   ├── linux-general/        # Home Manager 用テンプレート
-│   └── linux-general-desktop/ # デスクトップ向け Home Manager 用テンプレート
+│   ├── linux-general-desktop/ # デスクトップ向け Home Manager 用テンプレート
+│   └── linux-portable/       # root 権限の無い共用サーバー用の軽量テンプレート
 └── scripts/                  # 新規ホストのセットアップスクリプト
 ```
 
@@ -193,6 +194,24 @@ NixOS テンプレートのブートローダー設定は Nyx と同じ `/dev/sd
 既に Nix を利用できる場合、一般 Linux 用スクリプトは管理者権限を使いません。Nix 未導入かつ `/nix` が存在しない場合だけ、公式インストーラーが `/nix` の作成のために管理者権限を求めることがあります。通常ユーザーとしてスクリプトを実行してください。
 
 セットアップ時には `~/.config/nix/nix.conf` へ `nix-command` と `flakes` を有効にする設定を追加し、初回実行でも各Nixコマンドへ同じ機能を明示します。同じファイルに llm-agents (Codex / OpenCode など) のバイナリキャッシュ `cache.numtide.com` も追加します。これが無いと Codex などが手元で Rust からフルビルドされます。既存ホストでは同じホスト名でスクリプトを再実行すれば追加されます。multi-user の Nix を使っている場合はユーザの `nix.conf` の substituter が無視されるため、`/etc/nix/nix.conf` に `extra-substituters` と `extra-trusted-public-keys` を直接書いてデーモンを再起動してください。rebuildやHome Manager適用の途中で失敗した場合は、同じホスト名でスクリプトを再実行すると生成済みのホスト構成を再利用して処理を続行します。
+
+### root 権限の無い共用サーバー
+
+`/nix` を作れないサーバーでは、[nix-portable](https://github.com/DavHau/nix-portable) を使います。バージョンとハッシュを固定した実行ファイルを取得し、軽量な CLI 構成 (`template/linux-portable`) を適用します。root 権限は使いません。
+
+```bash
+./scripts/setup-linux-portable.sh MyServer
+# ホームが NFS の場合や quota が小さい場合は、Nix store の置き場所を変える
+./scripts/setup-linux-portable.sh --location /local/$USER MyServer
+```
+
+`hosts/MyServer` が既にあればそれを使うので、事前に用意してコミットしておくこともできます。設定を変更したら、同じコマンドを再実行して反映します。fish の中からは実行できないので、`ssh -t <server> DOTNIX_KEEP_BASH=1 bash` で入り直してください。
+
+- ログインシェルはサーバーの Bash のままで、対話セッションだけ `~/.bashrc` の追記部分から fish に切り替わります。起動できない場合は Bash に留まります。ログインシェルが Bash 以外の場合は `~/.local/bin/dotnix-portable` を手動で実行してください。
+- `/nix/store` は nix-portable の中からしか見えません。ジョブや cron など fish を経由しない処理では、`~/.local/bin/dotnix-portable <コマンド>` のように実行します。
+- nix-portable の中では `sudo` などの setuid コマンドを使えません。
+- user namespace が使えれば bwrap、使えなければ proot で動作します。proot ではファイル操作の多い処理が遅くなります。Ubuntu 24.04 以降は既定で user namespace が制限されています。別の方式を使う場合は `NP_RUNTIME` を指定して再実行します。
+- 削除するときは、`~/.bashrc` と `~/.bash_profile` などの `# dotnix nix-portable` 以降、`~/.local/bin/dotnix-portable`、`~/.local/share/dotnix-portable`、store の置き場所の `.nix-portable` を消します。Home Manager が `~/.config` などに置いた `/nix/store` へのリンクも残ります。
 
 ## 検証と整形
 
