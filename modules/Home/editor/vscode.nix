@@ -22,7 +22,10 @@ let
     "editor.fontSize" = 13;
     "editor.acceptSuggestionOnCommitCharacter" = false;
     "editor.inlineSuggest.enabled" = false;
-    "keyboard.dispatch" = "keyCode";
+    # keyCode だと Linux の Chromium は物理位置 (US 配列) で判定するため、JIS で
+    # Ctrl+Shift+@ が ctrl+shift+[ になり ctrl+shift+` のバインドが効かない。
+    # settings.json は上書きマージなので、既存の keyCode を消すため code を明示する。
+    "keyboard.dispatch" = "code";
     "chat.tools.global.autoApprove" = true;
 
     # VSCode 本体は Nix で更新するので自己更新は止める
