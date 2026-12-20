@@ -76,6 +76,25 @@ let
     "$herdr_bin" workspace create --cwd "$repo" --label "$label" --focus
   '';
 
+  # GitHub 上の自分のリポジトリを fzf で選んで ghq get し、新しい workspace として開く。
+  # (fish の peco_remote / ctrl+shift+\ 相当)
+  ghqRemoteSpaceScript = ''
+    url="$(gh api --paginate /user/repos --jq '.[].clone_url' | fzf --prompt='remote> ')" || exit 0
+    [ -n "$url" ] || exit 0
+
+    ghq get "$url" || exit 1
+
+    # https://github.com/owner/repo.git -> <ghq root>/github.com/owner/repo
+    rel="''${url#*://}"
+    rel="''${rel%.git}"
+    repo="$(ghq root)/$rel"
+
+    herdr_bin="''${HERDR_BIN_PATH:-herdr}"
+    label="$(basename "$repo")"
+
+    "$herdr_bin" workspace create --cwd "$repo" --label "$label" --focus
+  '';
+
   tomlFormat = pkgs.formats.toml { };
 
   configFile = tomlFormat.generate "herdr-config.toml" {
@@ -88,12 +107,23 @@ let
       navigate_pane_down = "down";
       navigate_pane_up = "up";
 
-      command = [{
-        key = "prefix+o";
-        type = "pane";
-        command = ghqSpaceScript;
-        description = "open ghq space";
-      }];
+      # prefix+r を ghq リモート用に使うため、既定の resize mode は無効化する。
+      resize_mode = "";
+
+      command = [
+        {
+          key = "prefix+o";
+          type = "pane";
+          command = ghqSpaceScript;
+          description = "open ghq space";
+        }
+        {
+          key = "prefix+r";
+          type = "pane";
+          command = ghqRemoteSpaceScript;
+          description = "clone & open ghq remote space";
+        }
+      ];
     };
   };
 in {
