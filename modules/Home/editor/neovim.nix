@@ -18,10 +18,14 @@ let
   # (ブラウザからは 200 なので Codeberg 自体が落ちているわけではない)。
   # 同じ commit が GitHub ミラーにもあるので src だけ差し替える。
   # Codeberg 側が復旧したら削除して素の vimPlugins.nvim-lint に戻せる。
+  #
+  # fetchFromGitHub (tarball) ではなく fetchgit を使う。tarball 内の
+  # .github/linters/.luacheckrc が後から展開される ../../.luacheckrc への
+  # シンボリックリンクで、nix-portable (tg など) の tar が展開時の chmod に失敗するため。
+  # 中身は同一なのでハッシュも変わらない。
   nvim-lint = pkgs.unstable.vimPlugins.nvim-lint.overrideAttrs (_: {
-    src = pkgs.fetchFromGitHub {
-      owner = "mfussenegger";
-      repo = "nvim-lint";
+    src = pkgs.fetchgit {
+      url = "https://github.com/mfussenegger/nvim-lint";
       rev = "a219b2c9e5b4765e5c845aba119dad55806fcaf1";
       hash = "sha256-pABhzTRkcxAT/ELeltz47eCAKCnzdoCtc2QRu3wm0xU=";
     };
