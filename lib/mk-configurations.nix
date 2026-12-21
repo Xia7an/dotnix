@@ -48,6 +48,31 @@ let
     homeManagerConfig = homeConfigurations."${hostName}Home".config;
   };
 
+  # host.nix で省略された場合は OS の標準の場所を使う。
+  homeDirectoryFor =
+    host:
+    host.homeDirectory or (
+      (if lib.hasSuffix "-darwin" host.system then "/Users/" else "/home/")
+      + (host.username or defaultUsername)
+    );
+
+  # host.nix の項目を home.nix に書いた場合に、正しい置き場所を示すエラーにする。
+  misplacedHostOptions =
+    map
+      (
+        name:
+        lib.mkRemovedOptionModule [ name ] "`${name}` はホストの情報なので、home.nix ではなく host.nix に書いてください。"
+      )
+      [
+        "kind"
+        "system"
+        "username"
+        "homeModule"
+        "homeDirectory"
+        "homeStateVersion"
+        "portable"
+      ];
+
   nixosHosts = lib.filterAttrs (_: host: host.kind == "nixos") hosts;
   darwinHosts = lib.filterAttrs (_: host: host.kind == "darwin") hosts;
 
@@ -78,12 +103,14 @@ let
           {
             home = {
               username = host.username or defaultUsername;
-              inherit (host) homeDirectory;
+              homeDirectory = homeDirectoryFor host;
               stateVersion = host.homeStateVersion;
             };
           }
           host.homeModule
-        ];
+        ]
+        ++ misplacedHostOptions
+        ++ lib.optional (host.portable or false) ../modules/Home/portable.nix;
       }
     )
   ) hosts;

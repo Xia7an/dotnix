@@ -205,7 +205,24 @@ NixOS テンプレートのブートローダー設定は Nyx と同じ `/dev/sd
 ./scripts/setup-linux-portable.sh --location /local/$USER MyServer
 ```
 
-`hosts/MyServer` が既にあればそれを使うので、事前に用意してコミットしておくこともできます。設定を変更したら、同じコマンドを再実行して反映します。fish の中からは実行できないので、`ssh -t <server> DOTNIX_KEEP_BASH=1 bash` で入り直してください。
+`hosts/MyServer` が既にあればそれを使うので、事前に用意してコミットしておくこともできます。その場合は `hosts/MyServer/` を丸ごとコミットしてください (`host.nix` だけでは動きません)。
+
+設定を変更したら、fish の中で次のコマンドを実行して反映します。
+
+```bash
+home-manager switch --flake .#MyServerHome
+```
+
+スクリプトの再実行でも反映できますが、fish の中からは実行できないので、`ssh -t <server> DOTNIX_KEEP_BASH=1 bash` で入り直してください。
+
+ホスト固有の値は次のように置き場所が決まっています。
+
+| ファイル | 内容 |
+| --- | --- |
+| `host.nix` | `kind`、`system`、`username`、`homeDirectory`、`homeStateVersion`、`portable` |
+| `home.nix` | Home Manager の設定 (`imports`、`home.packages`、`programs.*` など) |
+
+`homeDirectory` を省略すると `/home/<username>` (macOS は `/Users/<username>`) になります。`portable = true` は nix-portable に必須の設定 (`modules/Home/portable.nix`) を読み込みます。このとき `programs.bash` は有効にできません。
 
 - ログインシェルはサーバーの Bash のままで、対話セッションだけ `~/.bashrc` の追記部分から fish に切り替わります。起動できない場合は Bash に留まります。ログインシェルが Bash 以外の場合は `~/.local/bin/dotnix-portable` を手動で実行してください。
 - `/nix/store` は nix-portable の中からしか見えません。ジョブや cron など fish を経由しない処理では、`~/.local/bin/dotnix-portable <コマンド>` のように実行します。
