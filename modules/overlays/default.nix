@@ -8,6 +8,7 @@
 #   rust-overlay      … pkgs.rust-bin.* (任意バージョンの Rust ツールチェイン) を追加
 #   local-packages    … modules/pkgs/ の自作パッケージを追加
 #   unstable          … nixpkgs-unstable 一式を pkgs.unstable として追加 (stable は上書きしない)
+#   neovim-wrapper    … neovim 0.13 以降の desktop ファイル名に stable のラッパを対応させる
 {
   inputs,
   config,
@@ -25,5 +26,6 @@ lib.genAttrs systems (
     (import inputs.rust-overlay)
     (import ./local-packages.nix)
     (import ./unstable.nix unstablePkgs)
+    (import ./neovim-wrapper.nix)
   ]
 )

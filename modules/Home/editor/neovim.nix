@@ -31,33 +31,6 @@ let
     };
   });
 
-  # neovim 0.13 で desktop ファイルが nvim.desktop → org.neovim.nvim.desktop に改名されたが、
-  # home-manager が使う stable 側の wrapNeovimUnstable は Linux で
-  # `rm $out/share/applications/nvim.desktop` を実行するためビルドが失敗する。
-  # 旧名に戻すだけの symlinkJoin を被せて回避する (コンパイルは発生しない)。
-  # stable の nixpkgs が org.neovim.nvim.desktop に追従したら削除して
-  # pkgs.unstable.neovim-unwrapped を直接渡せばよい。
-  neovim-unwrapped =
-    let
-      upstream = pkgs.unstable.neovim-unwrapped;
-    in
-    if pkgs.stdenv.hostPlatform.isLinux then
-      pkgs.symlinkJoin {
-        name = "neovim-unwrapped-${upstream.version}";
-        paths = [ upstream ];
-        postBuild = ''
-          if [ -e $out/share/applications/org.neovim.nvim.desktop ]; then
-            mv $out/share/applications/org.neovim.nvim.desktop $out/share/applications/nvim.desktop
-          fi
-        '';
-        inherit (upstream) version meta;
-        passthru = upstream.passthru // {
-          inherit (upstream) lua;
-        };
-      }
-    else
-      upstream;
-
   # markdown-table-wrap.nvim はまだ nixpkgs に収録されていないため、upstream の
   # commit を固定して取り込む。nixpkgs に追加されたら vimPlugins のものへ置換できる。
   markdown-table-wrap-nvim = pkgs.unstable.vimUtils.buildVimPlugin {
@@ -82,7 +55,7 @@ in
     enable = true;
     # プラグインと treesitter パーサを unstable から取るため、本体も unstable に揃える。
     # (programs.neovim.package の既定は pkgs.neovim-unwrapped = stable なので明示が必要)
-    package = neovim-unwrapped;
+    package = pkgs.unstable.neovim-unwrapped;
 
     # mason.nvim を無効化しているぶん、LSP/フォーマッタ/リンタは全て PATH から供給する。
     extraPackages = with pkgs.unstable; [
