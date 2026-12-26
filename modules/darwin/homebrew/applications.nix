@@ -2,6 +2,7 @@
   homebrew.casks = [
     "aerospace"
     "audacity"
+    "blender" # nixpkgs 版は darwin のキャッシュが無く手元ビルドになるため cask で管理。
     "chatgpt" # GUI 本体のみ。Codex CLI は Home Manager の llm-agents で管理。
     "claude"
     "cloudflare-warp"

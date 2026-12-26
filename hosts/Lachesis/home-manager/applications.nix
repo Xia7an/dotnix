@@ -20,7 +20,7 @@
     ../../../modules/Home/apps/document/pdf.nix
 
     # ─── Nixpkgs で管理する GUI アプリ ───
-    ../../../modules/Home/apps/creative/blender.nix
+    # blender は darwin 向けのバイナリキャッシュが無いため Homebrew cask で管理する (modules/darwin/homebrew/applications.nix)
     ../../../modules/Home/apps/creative/musescore.nix
 
     # discord / slack は Homebrew cask で管理する (modules/darwin/homebrew/applications.nix)
